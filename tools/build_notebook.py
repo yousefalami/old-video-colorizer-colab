@@ -19,6 +19,8 @@ What it does to every frame (each step can be switched off):
 - **Colorize** with DDColor: only the colors are added, the brightness, faces and details of the original stay untouched. Colors are smoothed over time (no flicker) and reset at scene cuts.
 - **Upscale** with Real-ESRGAN (x2 / x4), optional.
 
+**Short video? Use the Quick run:** run cells 1 and 2, then the *Quick run* cell. It asks for a file from your computer, does everything with good default settings and downloads the result. No Google Drive needed.
+
 Long videos are done **range by range**, so a session limit or a disconnect never loses work:
 1. Run cells 1 to 4 (install, scripts, Drive, settings).
 2. Optional: step 5 (test) and 5b (compare color models) on a few seconds.
@@ -46,30 +48,127 @@ cells.append(code("%%writefile restore_video.py\n" + video))
 cells.append(code("%%writefile join_parts.py\n" + joiner))
 
 cells.append(md("""
+## Quick run (short videos) - one cell does everything
+For videos of up to a few minutes. Run cells 1 and 2 first, then this cell:
+1. With `QUICK_VIDEO` empty, a **Choose files** button appears: pick a video from your computer. Or enter a Drive path such as `/content/drive/MyDrive/colorize/video.mp4`.
+2. It removes scratches, colorizes, puts the original sound back and shows a before / after preview.
+3. An uploaded video: the result is **downloaded** to your computer. A Drive video: the result is saved next to it, in a folder `colorized_...`.
+
+An uploaded video and its result exist only in this Colab session. If the session ends, they are gone, so use a Drive path (or steps 3 to 9) for anything that takes long. If the cell stops with an error, run it again: with a Drive path, finished pieces are kept.
+After a Quick run you do **not** need the cells below. They are for long videos and for full control.
+"""))
+cells.append(code("""
+#@title Quick run
+QUICK_VIDEO = "" #@param {type:"string"}
+QUICK_COLOR_MODEL = "modelscope" #@param ["modelscope", "artistic", "paper", "tiny"]
+QUICK_SCALE = 1 #@param [1, 2] {type:"raw"}
+
+import os, subprocess, sys
+
+def quick_run():
+    if not (os.path.exists("restore_video.py") and os.path.exists("join_parts.py") and os.path.exists("restore_photos.py")):
+        print("Run cells 1 and 2 first."); return
+    uploaded = not QUICK_VIDEO.strip()
+    if uploaded:
+        from google.colab import files
+        print("Choose ONE video file:")
+        names = list(files.upload())
+        if not names:
+            print("No file chosen. Run the cell again."); return
+        os.makedirs("/content/uploads", exist_ok=True)
+        video = os.path.join("/content/uploads", os.path.basename(names[0]))
+        os.replace(names[0], video)
+        folder = "/content"
+    else:
+        from google.colab import drive
+        drive.mount("/content/drive")
+        video = QUICK_VIDEO.strip()
+        if not os.path.exists(video):
+            print("Video not found:", video); return
+        folder = os.path.dirname(video)
+
+    def run(*cmd):
+        p = subprocess.Popen([sys.executable, *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        for line in p.stdout:
+            print(line, end="")
+        return p.wait() == 0
+
+    stem = os.path.splitext(os.path.basename(video))[0]
+    # size, model and scale are in the name: another file or other settings never mix with old pieces
+    out = os.path.join(folder, f"colorized_{stem}_{os.path.getsize(video)}_{QUICK_COLOR_MODEL}_x{QUICK_SCALE}")
+    final = os.path.join(out, f"{stem}_colorized.mp4")
+    cfr = f"{os.path.splitext(video)[0]}_{os.path.getsize(video)}_cfr.mkv"   # only made if the video has a variable frame rate
+    if not run("restore_video.py", "cfr", video, "-o", cfr):
+        return
+    if os.path.exists(cfr):
+        video = cfr
+    cmd = ["restore_video.py", "part", video, "-o", out, "--from", "0", "--to", "end", "--colorize", "--descratch",
+           "--color-model", QUICK_COLOR_MODEL, "--scale", str(QUICK_SCALE)]
+    cmd += ["--settle-seconds", "0"] if uploaded else ["--local-copy"]
+    if not run(*cmd):
+        print("Stopped with an error (see above)."); return
+    if not run("join_parts.py", os.path.join(out, "parts"), "--audio-from", video, "-o", final, "--tmp-dir", "/content/join_tmp"):
+        print("The final file could not be made (see above)."); return
+
+    print("FINISHED:", final)
+    try:
+        from IPython.display import Video, display
+        prev = "/content/quick_preview.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-i", final, "-filter_complex",
+                        "[0:v]scale=-2:360,setsar=1[a];[1:v]scale=-2:360,setsar=1[b];[a][b]hstack=shortest=1[v]",
+                        "-map", "[v]", "-t", "20", "-pix_fmt", "yuv420p", prev], check=True)
+        print("Preview of the first 20 seconds (left: original, right: colorized):")
+        display(Video(prev, embed=True, width=960))
+    except Exception as e:
+        print("no preview:", e)
+    if uploaded:
+        files.download(final)
+
+quick_run()
+"""))
+
+cells.append(md("""
 ## 3. Connect Google Drive and find the video
 1. Upload your video to Google Drive, for example into a folder `colorize/` as `video.mp4`, and set `VIDEO_PATH` below.
 2. Results go to `OUTPUT_DIR` (default `colorize/out`).
 3. A folder that is only in *Shared with me* is not visible to Colab: right-click it -> **Organize -> Add shortcut** -> *My Drive*.
-4. Or paste a Drive share link ("Anyone with the link") into `VIDEO_URL`; the file is then downloaded to Colab's disk for this session.
+4. **No Drive:** set `SOURCE` to `Upload from computer` and choose the file. Only for short videos: the video and the results are then on Colab's disk and are **gone when the session ends**.
+5. Or paste a Drive share link ("Anyone with the link") into `VIDEO_URL`; the file is then downloaded to Colab's disk for this session.
 
 **Working together on one video:** the owner shares the folder (video + `out`) with the helpers as **Editor**; each helper adds a shortcut to *My Drive* and uses the same paths. Then everybody sees the common progress and "Enter = automatic" never takes a range someone else is working on. If files of the others do not show up, tick `FORCE_REMOUNT` and run the cell again (Drive shows changes with a delay).
 """))
 cells.append(code("""
-#@title Drive paths
+#@title Video and output folder
+SOURCE = "Google Drive" #@param ["Google Drive", "Upload from computer"]
 VIDEO_PATH = "/content/drive/MyDrive/colorize/video.mp4" #@param {type:"string"}
 VIDEO_URL = "" #@param {type:"string"}
 OUTPUT_DIR = "/content/drive/MyDrive/colorize/out" #@param {type:"string"}
 FORCE_REMOUNT = False #@param {type:"boolean"}
 
 import os, sys, subprocess
-from google.colab import drive
-drive.mount("/content/drive", force_remount=FORCE_REMOUNT)
-if VIDEO_URL.strip():
+UPLOADED = SOURCE == "Upload from computer"
+if UPLOADED:
+    from google.colab import files
+    print("Choose ONE video file:")
+    names = list(files.upload())
+    assert names, "No file chosen. Run the cell again."
+    os.makedirs("/content/uploads", exist_ok=True)
+    VIDEO_PATH = os.path.join("/content/uploads", os.path.basename(names[0]))
+    os.replace(names[0], VIDEO_PATH)
+    OUTPUT_DIR = f"/content/out_{os.path.splitext(os.path.basename(VIDEO_PATH))[0]}_{os.path.getsize(VIDEO_PATH)}"
+    print("NOTE: the results are only on Colab's disk. Download them before the session ends.")
+else:
+    from google.colab import drive
+    drive.mount("/content/drive", force_remount=FORCE_REMOUNT)
+if VIDEO_URL.strip() and not UPLOADED:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gdown"], check=True)
     import gdown
     VIDEO_PATH = "/content/source_video.mp4"
     if not os.path.exists(VIDEO_PATH):
-        gdown.download(VIDEO_URL.strip(), VIDEO_PATH, quiet=False, fuzzy=True)
+        try:
+            gdown.download(VIDEO_URL.strip(), VIDEO_PATH, quiet=False, fuzzy=True)
+        except TypeError:   # gdown 6 and newer: share links work without fuzzy
+            gdown.download(VIDEO_URL.strip(), VIDEO_PATH, quiet=False)
 if not os.path.exists(VIDEO_PATH):
     import glob
     name = os.path.basename(VIDEO_PATH)
@@ -91,6 +190,11 @@ def run_cli(command, extra=(), script="restore_video.py"):
         print(line, end="")
     return p.wait()
 
+# phone / screen recordings often have a variable frame rate: work with a constant-frame-rate copy
+cfr = f"{os.path.splitext(VIDEO_PATH)[0]}_{os.path.getsize(VIDEO_PATH)}_cfr.mkv"
+subprocess.run([sys.executable, "restore_video.py", "cfr", VIDEO_PATH, "-o", cfr], check=True)
+if os.path.exists(cfr):
+    VIDEO_PATH = cfr
 run_cli("info")
 """))
 
@@ -263,18 +367,20 @@ Then on your computer (Mac: `brew install ffmpeg` once; Python 3 is enough, noth
 Use `--check` first if you only want to see what is missing. `join_parts.py` is the same file that cell 2 wrote into Colab (download it from the Colab file browser on the left, or copy it from the cell).
 """))
 
-cells.append(md("## 9. Optional: join inside Colab\nWith a shared folder all parts are already in `colorize/out/parts`. Otherwise copy all part files into one Drive folder first. Set `PARTS_FOLDER`; the final video is written next to it."))
+cells.append(md("## 9. Optional: join inside Colab\nWith a shared folder all parts are already in `colorize/out/parts`. Leave `PARTS_FOLDER` empty to use the `parts` folder of your `OUTPUT_DIR`. If the parts are in different folders, copy them all into one Drive folder first and enter it here. The final video is written next to that folder."))
 cells.append(code("""
 #@title Join all parts (Colab)
-PARTS_FOLDER = "/content/drive/MyDrive/colorize/out/parts" #@param {type:"string"}
+PARTS_FOLDER = "" #@param {type:"string"}
 FINAL_NAME = "restored_final.mp4" #@param {type:"string"}
 
+PARTS_FOLDER = PARTS_FOLDER.strip() or os.path.join(OUTPUT_DIR, "parts")
 run_cli("", [PARTS_FOLDER, "--check", "--audio-from", VIDEO_PATH], script="join_parts.py")
 """))
 cells.append(code("""
 #@title Join now (only if the check above says OK)
-run_cli("", [PARTS_FOLDER, "--audio-from", VIDEO_PATH, "-o", os.path.join(os.path.dirname(PARTS_FOLDER.rstrip("/")), FINAL_NAME),
-             "--tmp-dir", "/content/join_tmp"], script="join_parts.py")
+FINAL_PATH = os.path.join(os.path.dirname(PARTS_FOLDER.rstrip("/")), FINAL_NAME)
+if run_cli("", [PARTS_FOLDER, "--audio-from", VIDEO_PATH, "-o", FINAL_PATH, "--tmp-dir", "/content/join_tmp"], script="join_parts.py") == 0 and UPLOADED:
+    files.download(FINAL_PATH)
 """))
 
 nb = {"nbformat": 4, "nbformat_minor": 5,

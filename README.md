@@ -22,11 +22,21 @@ How it handles long videos:
 - **Several accounts at once.** For long videos, several Google accounts can work on one video through a shared Drive folder. Ranges are locked with a heartbeat, so no range is done twice. See [Long videos with several Google accounts](#long-videos-with-several-google-accounts).
 - **Choice of color model.** Cell 5b compares the DDColor models on your own film before you start: `modelscope` (best general quality), `artistic`, `paper` and `tiny` (fast).
 
-## Quick start (Colab)
+## Quick run for a short video (no Google Drive needed)
+
+1. Click **Open in Colab** above and select `Runtime → Change runtime type → GPU`.
+2. Run cells **1** and **2** (install and scripts).
+3. Run the **Quick run** cell and choose a video from your computer.
+
+That is all. The cell removes scratches, colorizes, puts the original sound back, shows a before/after preview and downloads the result. Run the cells one by one, not with *Run all*, because the cells below it are for long videos.
+
+An uploaded video and its result are lost when the Colab session ends. For anything longer than a few minutes, enter a Drive path in `QUICK_VIDEO` or use the steps below.
+
+## Long videos and full control (Colab)
 
 1. Upload your video to Google Drive, e.g. `My Drive/colorize/video.mp4`.
 2. Click **Open in Colab** above and select `Runtime → Change runtime type → GPU`.
-3. Run cells **1–4**: install, scripts, Drive, settings.
+3. Run cells **1–4**: install, scripts, Drive, settings. Skip the *Quick run* cell. (In cell 3 you can also upload a file from your computer instead of using Drive.)
 4. Run cell **5**: a short test that shows the speed, a time estimate, a color check and before/after pictures. Optionally run **5b** to compare color models.
 5. Run cell **6** and press **Enter** twice. It processes range after range. If the session ends, run cells 1–4 and 6 again and press Enter: it continues where it stopped.
 6. When cell 7 says *everything is finished*, run cell **9** to get `colorize/out/restored_final.mp4` with the original sound.
@@ -109,7 +119,7 @@ python3 restore_video.py status video.mp4 -o out --colorize --descratch --scale 
 - **Colors are guessed by the model.** They can be plausible but wrong, for example the color of clothes or cars.
 - **Already colored films** (faded but in color) should not go through the colorizer: it replaces the real colors with guessed ones.
 - **Descratch only removes scratches that last one frame.** Scratches that stay in place for several frames remain. A thin vertical object moving fast can be mistaken for a scratch, so check the red overlay that the test cell shows.
-- **Variable frame rate videos** should be converted to a constant frame rate first. The `info` command tells you how.
+- **Variable frame rate videos** (many phone and screen recordings) are first copied to a constant frame rate, so the sound stays in sync. The notebook does this by itself. On the command line use `python3 restore_video.py cfr video.mp4 -o video_cfr.mkv` and continue with the new file.
 
 ## Licenses and fair use
 

@@ -20,6 +20,7 @@ Why the join is safe for sound:
 
 Commands
   info    video information (to choose your ranges)
+  cfr     make a constant-frame-rate copy (only needed if 'info' says so; the notebook does it by itself)
   test    process a few seconds: speed estimate + before/after pictures (do this first)
   status  what is finished, what is unfinished or running, what comes next
   part    process one range:   --from 10 --to 20      (see time formats below)
@@ -143,7 +144,8 @@ def probe(video):
             [
                 "-select_streams", "v:0",
                 "-show_entries",
-                "stream=width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,start_time:format=duration,start_time",
+                "stream=width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate,nb_frames,duration,start_time"
+                ":stream_tags=rotate:stream_side_data=rotation:format=duration,start_time",
                 "-of", "json", str(video),
             ]
         )
@@ -172,8 +174,19 @@ def probe(video):
     if abs(vrel) < 1e-4:
         vrel = 0.0
     audio = bool(_ffprobe(["-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(video)]).strip())
+    real = _float(s.get("duration"))
+    if real and nb > 0 and abs(nb / float(fps) - real) > max(0.25, 2.0 / float(fps)):
+        vfr = True  # the frames do not fill the duration evenly
+    w, h = int(s["width"]), int(s["height"])
+    sar = _frac(str(s.get("sample_aspect_ratio", "")).replace(":", "/")) or Fraction(1)
+    # phone videos: ffmpeg turns the picture while decoding, the header still has the unturned size
+    rot = _float((s.get("tags") or {}).get("rotate")) or 0.0
+    for sd in s.get("side_data_list") or []:
+        rot = _float(sd.get("rotation")) or rot
+    if int(round(abs(rot))) % 180 == 90:
+        w, h, sar = h, w, 1 / sar
     return {
-        "w": int(s["width"]), "h": int(s["height"]), "fps": fps, "frames": nb,
+        "w": w, "h": h, "sar": sar, "fps": fps, "frames": nb,
         "duration": dur or nb / float(fps), "vfr": vfr, "audio": audio, "vrel": vrel,
     }
 
@@ -518,12 +531,12 @@ class Reader:
 
 
 class Encoder:
-    def __init__(self, out_file, w, h, fps, a):
+    def __init__(self, out_file, w, h, fps, a, sar=Fraction(1)):
         self.w, self.h = w, h
         gop = max(1, int(round(float(fps) * 2)))
         cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
                "-s", f"{w}x{h}", "-r", fps_str(fps), "-i", "-",
-               "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+               "-vf", "scale=out_color_matrix=bt709:out_range=tv" + (f",setsar={sar.numerator}/{sar.denominator}" if sar != 1 else ""),
                "-c:v", "libx264", "-preset", a.preset, "-crf", str(a.crf), "-pix_fmt", "yuv420p",
                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                "-g", str(gop), "-an", str(out_file)]
@@ -565,7 +578,7 @@ def process_range(a, info, src, proc, start, end, out_file, label="", samples=No
     lookahead = 1 if (a.descratch and end < total) else 0
     reader = Reader(src, info, first, pre + n_out + lookahead)
     ow, oh = (info["w"] * a.scale) // 2 * 2, (info["h"] * a.scale) // 2 * 2
-    enc = Encoder(out_file, ow, oh, fps, a)
+    enc = Encoder(out_file, ow, oh, fps, a, info["sar"])
     t0, last_print, written = time.time(), time.time(), 0
     t_emit0 = None
     last_img = None
@@ -719,13 +732,49 @@ def open_video(a):
     return workdir, src, probe(src)
 
 
+def make_cfr(src, dst):
+    """Copy of a variable-frame-rate video with a constant frame rate (same length, sound copied)."""
+    info = probe(src)
+    fps = min(info["fps"], Fraction(60))
+    dst = Path(dst)
+    tmp = dst.with_name(dst.stem + ".tmp" + dst.suffix)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?",
+                        "-vf", f"fps={fps_str(fps)}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "12",
+                        "-pix_fmt", "yuv420p", "-c:a", "copy", str(tmp)], capture_output=True, text=True)
+    if r.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        sys.exit("ERROR: could not convert to a constant frame rate:\n" + r.stderr[-800:])
+    os.replace(tmp, dst)
+
+
+def cmd_cfr(a):
+    src, dst = Path(a.video).expanduser(), Path(a.output).expanduser()
+    if not src.exists():
+        sys.exit(f"ERROR: video not found: {src}")
+    if not probe(src)["vfr"]:
+        log("constant frame rate: nothing to do")
+        return
+    if dst.exists():
+        log(f"using the existing constant-frame-rate copy: {dst}")
+        return
+    log("variable frame rate: making a constant-frame-rate copy (needed for exact sound) ...")
+    make_cfr(src, dst)
+    log(f"done: {dst}   (use this file instead of the original everywhere)")
+
+
+def refuse_vfr(info, a):
+    if info["vfr"]:
+        sys.exit("ERROR: this video has a variable frame rate, the sound would go out of sync.\n"
+                 f"   Convert it first:  python3 restore_video.py cfr {a.video} -o video_cfr.mkv\n"
+                 "   and then use video_cfr.mkv instead of the original everywhere (also for --audio-from).")
+
+
 def print_info(info):
     fps = info["fps"]
     log(f"video   : {info['w']}x{info['h']}  {float(fps):.3f} fps  {info['frames']} frames  "
         f"{fmt_ts(info['frames'], fps)} long  audio: {'yes' if info['audio'] else 'no'}")
     if info["vfr"]:
-        log("WARNING: variable frame rate video. Part boundaries may be a few frames off. "
-            "Convert first:  ffmpeg -i in.mp4 -vf fps=<rate> -c:v libx264 -crf 14 -c:a copy cfr.mp4")
+        log("WARNING: variable frame rate video. Convert it first:  python3 restore_video.py cfr VIDEO -o video_cfr.mkv")
     if abs(info["vrel"]) > 1e-4:
         log(f"note    : the video starts {info['vrel']:+.3f}s from the start of the file (handled automatically)")
 
@@ -1175,6 +1224,7 @@ def cmd_part(a):
     out.mkdir(parents=True, exist_ok=True)
     workdir, src, info = open_video(a)
     print_info(info)
+    refuse_vfr(info, a)
     fps = info["fps"]
     st = scan_state(out, info, a)
     h_now = settings_hash(a)
@@ -1403,6 +1453,11 @@ def build_parser():
     proc.add_argument("--allow-cpu", action="store_true", help="allow running without a GPU (very slow)")
 
     sub.add_parser("info", parents=[base], help="video info").set_defaults(func=cmd_info)
+
+    c = sub.add_parser("cfr", help="make a constant-frame-rate copy (only if the video needs it)")
+    c.add_argument("video")
+    c.add_argument("-o", "--output", required=True, help="the new file, e.g. video_cfr.mkv")
+    c.set_defaults(func=cmd_cfr)
 
     t = sub.add_parser("test", parents=[base, proc], help="process a short slice: speed + pictures")
     t.add_argument("--at-minute", default="1", help="where to test (time format like --from)")
