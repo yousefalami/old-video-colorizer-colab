@@ -1,0 +1,7 @@
+# Python 3.9+ and ffmpeg (https://ffmpeg.org) are needed as well.
+numpy
+opencv-python
+torch            # install the build for your GPU from https://pytorch.org
+spandrel
+spandrel_extra_arches
+certifi

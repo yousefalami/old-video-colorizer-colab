@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+models/
+out/
+work/
+previews/
+*.mp4
+*.mkv
+*.mov
+*.avi
+!docs/*.mp4
+.DS_Store
+.ipynb_checkpoints/
