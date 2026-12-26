@@ -118,7 +118,7 @@ def quick_run():
                         "[0:v]scale=-2:360,setsar=1[a];[1:v]scale=-2:360,setsar=1[b];[a][b]hstack=shortest=1[v]",
                         "-map", "[v]", "-t", "20", "-pix_fmt", "yuv420p", prev], check=True)
         print("Preview of the first 20 seconds (left: original, right: colorized):")
-        display(Video(prev, embed=True, width=960))
+        display(Video(prev, embed=True, html_attributes='controls style="width:100%;max-width:960px"'))
     except Exception as e:
         print("no preview:", e)
     if uploaded:
@@ -178,7 +178,7 @@ if not os.path.exists(VIDEO_PATH):
     print("Folders in My Drive:", sorted(os.listdir("/content/drive/MyDrive"))[:40])
     print("A folder that is only in 'Shared with me' is not visible here: add a shortcut to My Drive first.")
 assert os.path.exists(VIDEO_PATH), f"Video not found: {VIDEO_PATH}"
-print("video found:", round(os.path.getsize(VIDEO_PATH) / 1e9, 2), "GB")
+print("video found:", round(os.path.getsize(VIDEO_PATH) / 1e6, 1), "MB")
 
 def run_cli(command, extra=(), script="restore_video.py"):
     if script == "restore_video.py":
@@ -195,7 +195,7 @@ cfr = f"{os.path.splitext(VIDEO_PATH)[0]}_{os.path.getsize(VIDEO_PATH)}_cfr.mkv"
 subprocess.run([sys.executable, "restore_video.py", "cfr", VIDEO_PATH, "-o", cfr], check=True)
 if os.path.exists(cfr):
     VIDEO_PATH = cfr
-run_cli("info")
+_ = run_cli("info")
 """))
 
 cells.append(md("""
@@ -259,7 +259,7 @@ for b in sorted(glob.glob(f"{pdir}/{tag}_*_before.png"))[:2]:
     plt.tight_layout(); plt.show()
 try:
     from IPython.display import Video, display
-    display(Video(os.path.join(pdir, f"preview_{tag}.mp4"), embed=True, width=640))
+    display(Video(os.path.join(pdir, f"preview_{tag}.mp4"), embed=True, html_attributes='controls style="width:100%;max-width:640px"'))
 except Exception as e:
     print("preview video:", e)
 """))
@@ -353,7 +353,7 @@ while True:
 cells.append(md("## 7. Status\nShows which parts are finished, which ranges are unfinished or running, and what comes next (also work done by other people, when they use the same output folder)."))
 cells.append(code("""
 #@title Status
-run_cli("status", PROC + ["--auto-minutes", str(AUTO_MINUTES)])
+_ = run_cli("status", PROC + ["--auto-minutes", str(AUTO_MINUTES)])
 """))
 
 cells.append(md("""
@@ -374,7 +374,7 @@ PARTS_FOLDER = "" #@param {type:"string"}
 FINAL_NAME = "restored_final.mp4" #@param {type:"string"}
 
 PARTS_FOLDER = PARTS_FOLDER.strip() or os.path.join(OUTPUT_DIR, "parts")
-run_cli("", [PARTS_FOLDER, "--check", "--audio-from", VIDEO_PATH], script="join_parts.py")
+_ = run_cli("", [PARTS_FOLDER, "--check", "--audio-from", VIDEO_PATH], script="join_parts.py")
 """))
 cells.append(code("""
 #@title Join now (only if the check above says OK)

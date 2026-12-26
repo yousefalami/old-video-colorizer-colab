@@ -117,20 +117,17 @@ def download(url, dest):
     log(f"    downloading {dest.name} ...")
     with urllib.request.urlopen(req, context=ctx, timeout=60) as r, open(tmp, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
-        done = 0
+        done = shown = 0
         while True:
             chunk = r.read(1 << 20)
             if not chunk:
                 break
             f.write(chunk)
             done += len(chunk)
-            if total:
-                print(
-                    f"\r    {done * 100 // total}%  ({done / 1e6:.0f}/{total / 1e6:.0f} MB)",
-                    end="",
-                    flush=True,
-                )
-    print()
+            step = done * 10 // total if total else 0
+            if step > shown:  # one line per 10 %: readable in notebooks and log files
+                shown = step
+                log(f"    {step * 10}%  ({done / 1e6:.0f}/{total / 1e6:.0f} MB)")
     tmp.replace(dest)
 
 

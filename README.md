@@ -6,6 +6,20 @@
 
 This project colorizes and cleans up old black-and-white films with AI on a free Colab GPU. It is made for **long** videos: the work is split into ranges, so a session limit or a disconnect never loses finished work, and the sound stays exactly in sync.
 
+## Example
+
+<!-- After the upload to YouTube: replace VIDEO_ID in both places and remove these comment marks.
+[![Before and after: a 1906 film colorized with this notebook](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
+-->
+
+Film: [*A Trip Down Market Street*](https://en.wikipedia.org/wiki/A_Trip_Down_Market_Street), Miles Brothers, San Francisco, 1906 (public domain). Colorized with this notebook, `modelscope` model, `SCALE = 1`.
+
+The **Quick run** cell in Google Colab, with the before/after preview it shows at the end:
+
+![Google Colab after a Quick run: the black-and-white original on the left, the colorized result on the right](docs/colab_preview_screenshot.png)
+
+Photo in the screenshot: coffee cup by Rachel Michetti (CC0), turned black and white for the test.
+
 ## What it does
 
 For every frame, in this order (each step can be switched off):
