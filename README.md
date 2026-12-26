@@ -8,11 +8,11 @@ This project colorizes and cleans up old black-and-white films with AI on a free
 
 ## Example
 
-<!-- After the upload to YouTube: replace VIDEO_ID in both places and remove these comment marks.
-[![Before and after: a 1906 film colorized with this notebook](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
--->
+[![Before and after: a 1906 film colorized with this notebook](https://img.youtube.com/vi/uRKMWDgW8gQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=uRKMWDgW8gQ)
 
-Film: [*A Trip Down Market Street*](https://en.wikipedia.org/wiki/A_Trip_Down_Market_Street), Miles Brothers, San Francisco, 1906 (public domain). Colorized with this notebook, `modelscope` model, `SCALE = 1`.
+**[Watch the before/after video on YouTube](https://www.youtube.com/watch?v=uRKMWDgW8gQ)** (45 seconds, no sound)
+
+Film: [*A Trip Down Market Street*](https://en.wikipedia.org/wiki/A_Trip_Down_Market_Street), Miles Brothers, San Francisco, 1906 (public domain). Colorized with this notebook, `modelscope` model, `SCALE = 1`. The video also shows two test photos: a coffee cup by Rachel Michetti (CC0) and a NASA portrait of Eileen Collins (public domain), both turned black and white for the test.
 
 The **Quick run** cell in Google Colab, with the before/after preview it shows at the end:
 
